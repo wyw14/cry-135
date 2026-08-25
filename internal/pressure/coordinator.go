@@ -29,7 +29,7 @@ func (c *Coordinator) Observe(ringID, sourceID, kind, revision string, value flo
 }
 
 func (c *Coordinator) Stable(ringID string, minimum, maximum float64, dwell, maximumGap time.Duration) (WindowResult, error) {
-	return EvaluateWindow(c.state.Samples(ringID), minimum, maximum, dwell, 24*time.Hour)
+	return EvaluateWindow(c.state.Samples(ringID), minimum, maximum, dwell, maximumGap)
 }
 
 func (c *Coordinator) IndependentSourceCount(ringID string) int {
