@@ -94,19 +94,43 @@ func (r *Runtime) StartExcavation() (model.Ring, error) {
 	if err != nil {
 		return model.Ring{}, err
 	}
+	// Reserve the return-slurry route before any pump group starts. The lease
+	// arbitrates return-line capacity across concurrent operations; if the route
+	// is not granted the advance must not start its pump group (cutter, conveyor,
+	// advance ramp), otherwise the unapproved task would stack flow on the return
+	// line and drive the return-slurry pressure over limit. Rolling the ring back
+	// out of the excavating phase keeps the fence consistent with the stopped pump
+	// group so a later retry begins from a prepared ring.
+	lease, err := r.Slurry.ReserveReturnLine("advance:"+ringValue.ID, 60)
+	if err != nil {
+		if _, revertErr := r.Rings.StopExcavation(); revertErr != nil {
+			return model.Ring{}, fmt.Errorf("return line lease denied: %w; ring revert failed: %v", err, revertErr)
+		}
+		return model.Ring{}, fmt.Errorf("return line lease denied: %w", err)
+	}
+	r.returnLease = lease
 	if _, err := r.Cutter.Start(ringValue, 1.8, 640); err != nil {
+		r.Slurry.ReleaseReturnLine(lease)
+		r.returnLease = slurry.Lease{}
+		if _, revertErr := r.Rings.StopExcavation(); revertErr != nil {
+			return model.Ring{}, fmt.Errorf("cutter start failed: %w; ring revert failed: %v", err, revertErr)
+		}
 		return model.Ring{}, err
 	}
 	if _, err := r.Conveyor.Start(ringValue, 28); err != nil {
+		r.Slurry.ReleaseReturnLine(lease)
+		r.returnLease = slurry.Lease{}
+		if _, revertErr := r.Rings.StopExcavation(); revertErr != nil {
+			return model.Ring{}, fmt.Errorf("conveyor start failed: %w; ring revert failed: %v", err, revertErr)
+		}
 		return model.Ring{}, err
 	}
-	lease, err := r.Slurry.ReserveReturnLine("advance:"+ringValue.ID, 60)
-	if err != nil {
-		return model.Ring{}, err
-	}
-	r.returnLease = lease
 	if err := r.Advance.Ramp(r.ctx, 1200); err != nil {
 		r.Slurry.ReleaseReturnLine(lease)
+		r.returnLease = slurry.Lease{}
+		if _, revertErr := r.Rings.StopExcavation(); revertErr != nil {
+			return model.Ring{}, fmt.Errorf("advance ramp failed: %w; ring revert failed: %v", err, revertErr)
+		}
 		return model.Ring{}, err
 	}
 	if !r.Advance.AwaitAtLeast(25, 250*time.Millisecond) {
