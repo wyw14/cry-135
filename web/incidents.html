@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ShieldBore Incidents</title><link rel="stylesheet" href="/web/app.css"></head>
+<body data-page="incidents">
+<header><div class="brand"><strong>ShieldBore</strong><span>TBM control</span></div><nav><a href="/web/operations.html">Operations</a><a href="/web/equipment.html">Equipment</a><a href="/web/interlocks.html">Interlocks</a><a href="/web/incidents.html" aria-current="page">Incidents</a></nav></header>
+<main><div class="page-head"><h1>Incident log</h1><div class="status-line"><span><i class="live-dot"></i>Journal connected</span><span>Open <b id="open-count">0</b></span></div></div><div id="notice" class="notice"></div>
+<section class="summary-grid"><div class="summary-item"><label>Ring</label><strong id="ring-number">-</strong></div><div class="summary-item"><label>Phase</label><strong id="ring-phase">-</strong></div><div class="summary-item"><label>Stroke</label><strong id="ring-stroke">-</strong></div><div class="summary-item"><label id="item-label">Incidents</label><strong id="item-count">0</strong></div></section>
+<form id="incident-form" class="toolbar"><input name="component" placeholder="Component" required><select name="severity"><option>warning</option><option>critical</option><option>information</option></select><input name="message" placeholder="Observed condition" required><button class="primary" type="submit">Record incident</button></form>
+<div class="table-wrap"><table><thead><tr><th>Component</th><th>Severity</th><th>Message</th><th>Status</th><th>Occurred</th><th>Action</th></tr></thead><tbody></tbody></table></div></main><script src="/web/app.js"></script></body></html>
