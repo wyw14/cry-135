@@ -2,7 +2,6 @@ package slurry
 
 import (
 	"errors"
-	"time"
 )
 
 type Coordinator struct {
@@ -43,17 +42,36 @@ func (c *Coordinator) IsolateDischarge() (Circuit, error) {
 
 func (c *Coordinator) OpenBypass() (Circuit, error) {
 	return c.state.Update(func(value *Circuit) error {
+		// The bypass may only be energized once the discharge branch is
+		// isolated and its flow has decayed to zero. Opening it earlier lets
+		// both lines carry flow simultaneously and reverses the face
+		// pressure, so the precondition is enforced rather than relying on
+		// callers to sequence operations correctly.
+		if value.BypassOpen {
+			return nil
+		}
+		if !value.SupplyOpen {
+			return errors.New("slurry supply is not active")
+		}
+		if value.DischargeOpen || !value.DischargeIsolated {
+			return errors.New("discharge branch must be isolated before opening bypass")
+		}
+		if value.FlowM3Minute != 0 {
+			return errors.New("discharge flow must be zero before opening bypass")
+		}
 		value.BypassOpen = true
 		return nil
 	})
 }
 
 func (c *Coordinator) SwitchToBypass() (Circuit, error) {
-	if _, err := c.OpenBypass(); err != nil {
+	// Isolate the discharge branch first so its flow decays to zero before
+	// the bypass is ever energized. Reversing this order momentarily opens
+	// both lines, which reverses the face pressure and trips the alarm.
+	if _, err := c.IsolateDischarge(); err != nil {
 		return Circuit{}, err
 	}
-	time.Sleep(time.Millisecond)
-	return c.IsolateDischarge()
+	return c.OpenBypass()
 }
 
 func (c *Coordinator) ReserveReturnLine(owner string, amount int) (Lease, error) {
