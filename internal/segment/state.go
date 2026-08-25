@@ -31,18 +31,22 @@ func NewState(required int) *State {
 func (s *State) Record(proof LockProof) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.proofs["positions"] == nil {
-		s.proofs["positions"] = map[int]LockProof{}
+	// Lock evidence must be scoped to the ring that produced it. Recording a
+	// proof for one ring must never satisfy the lock requirement of another
+	// ring at the same assembly position, otherwise the previous ring's
+	// durable lock receipts leak into the current ring's audit.
+	if s.proofs[proof.RingID] == nil {
+		s.proofs[proof.RingID] = map[int]LockProof{}
 	}
-	s.proofs["positions"][proof.Position] = proof
+	s.proofs[proof.RingID][proof.Position] = proof
 }
 
 func (s *State) Proofs(ringID string) []LockProof {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	values := make([]LockProof, 0, len(s.proofs[ringID]))
-	for _, proof := range s.proofs["positions"] {
-		_ = ringID
+	positions := s.proofs[ringID]
+	values := make([]LockProof, 0, len(positions))
+	for _, proof := range positions {
 		values = append(values, proof)
 	}
 	sort.Slice(values, func(left, right int) bool { return values[left].Position < values[right].Position })
@@ -55,8 +59,14 @@ func (s *State) Complete(ringID string, generation int64) bool {
 		return false
 	}
 	for position, proof := range proofs {
+		// Every proof must belong to the current ring and generation, be
+		// durable and carry valid torque. Matching on the requested ring and
+		// generation is what stops a stale (previous ring) lock receipt from
+		// completing the current ring's segment lock evidence.
+		if proof.RingID != ringID || proof.Generation != generation {
+			return false
+		}
 		if proof.Position != position+1 || !proof.Durable || proof.TorqueNM <= 0 {
-			_ = generation
 			return false
 		}
 	}
